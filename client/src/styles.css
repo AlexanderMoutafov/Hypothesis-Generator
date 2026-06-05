@@ -2,7 +2,6 @@
 @tailwind components;
 @tailwind utilities;
 
-/* Subtle custom scrollbar for the hypothesis list / drawer. */
 @layer utilities {
   .thin-scroll::-webkit-scrollbar {
     width: 8px;
@@ -13,3 +12,14 @@
     border-radius: 6px;
   }
 }
+
+@keyframes slideInRight {
+  from { transform: translateX(100%); }
+  to { transform: translateX(0); }
+}
+@keyframes fadeIn {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+.animate-slidein { animation: slideInRight 0.22s ease-out; }
+.animate-fadein { animation: fadeIn 0.15s ease-out; }

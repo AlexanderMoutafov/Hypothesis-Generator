@@ -1,16 +1,17 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { api } from "./api.js";
 import { gateStatus } from "./lib/completeness.js";
-import GateBanner from "./components/GateBanner.jsx";
+import GateBar from "./components/GateBar.jsx";
 import KeyQuestions from "./components/KeyQuestions.jsx";
 import HypothesisList from "./components/HypothesisList.jsx";
-import HypothesisDetail from "./components/HypothesisDetail.jsx";
+import HypothesisDrawer from "./components/HypothesisDrawer.jsx";
 
 export default function App() {
   const [meta, setMeta] = useState(null);
   const [questions, setQuestions] = useState([]);
   const [hypotheses, setHypotheses] = useState([]);
-  const [selectedId, setSelectedId] = useState(null);
+  const [tab, setTab] = useState("hypotheses"); // 'hypotheses' | 'questions'
+  const [selectedId, setSelectedId] = useState(null); // drawer open when set
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
   const [saving, setSaving] = useState(0);
@@ -24,18 +25,21 @@ export default function App() {
         setMeta(m);
         setQuestions(q);
         setHypotheses(h);
-        if (h.length) setSelectedId(h[0].id);
       })
       .catch((e) => setError(e.message))
       .finally(() => setLoading(false));
   }, []);
 
-  const gate = useMemo(
-    () => gateStatus(questions, hypotheses),
-    [questions, hypotheses]
-  );
+  const gate = useMemo(() => gateStatus(questions, hypotheses), [questions, hypotheses]);
 
-  // ---- generic optimistic update + debounced persist ----
+  // Close the drawer with Escape.
+  useEffect(() => {
+    if (!selectedId) return;
+    const onKey = (e) => e.key === "Escape" && setSelectedId(null);
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [selectedId]);
+
   async function persist(resource, id, patch, setRows) {
     setSaving((n) => n + 1);
     try {
@@ -62,10 +66,7 @@ export default function App() {
       const key = `${resource === api.questions ? "q" : "h"}:${id}`;
       const existing = timers.current.get(key);
       if (existing) clearTimeout(existing);
-      if (immediate) {
-        persist(resource, id, patch, setRows);
-        return;
-      }
+      if (immediate) return persist(resource, id, patch, setRows);
       timers.current.set(
         key,
         setTimeout(() => {
@@ -83,6 +84,7 @@ export default function App() {
     try {
       const created = await api.hypotheses.create({});
       setHypotheses((rs) => [...rs, created]);
+      setTab("hypotheses");
       setSelectedId(created.id);
     } catch (e) {
       setError(`Could not add hypothesis: ${e.message}`);
@@ -93,11 +95,8 @@ export default function App() {
     if (!confirm("Delete this hypothesis?")) return;
     try {
       await api.hypotheses.remove(id);
-      setHypotheses((rs) => {
-        const next = rs.filter((r) => r.id !== id);
-        if (selectedId === id) setSelectedId(next[0]?.id ?? null);
-        return next;
-      });
+      setHypotheses((rs) => rs.filter((r) => r.id !== id));
+      setSelectedId(null);
     } catch (e) {
       setError(`Could not delete: ${e.message}`);
     }
@@ -117,7 +116,6 @@ export default function App() {
     try {
       await api.questions.remove(id);
       setQuestions((rs) => rs.filter((r) => r.id !== id));
-      // Reflect the unlink the server performs.
       setHypotheses((rs) =>
         rs.map((h) => ({
           ...h,
@@ -131,22 +129,30 @@ export default function App() {
 
   const selected = hypotheses.find((h) => h.id === selectedId) || null;
 
-  if (loading)
-    return <div className="p-10 text-center text-slate-400">Loading…</div>;
+  if (loading) return <div className="p-10 text-center text-slate-400">Loading…</div>;
+
+  const tabBtn = (key, label, count) => (
+    <button
+      onClick={() => setTab(key)}
+      className={`px-3 py-1.5 rounded-lg text-sm font-medium transition ${
+        tab === key ? "bg-white shadow-sm text-slate-800" : "text-slate-500 hover:text-slate-700"
+      }`}
+    >
+      {label} <span className="text-slate-400 ml-0.5">{count}</span>
+    </button>
+  );
 
   return (
     <div className="min-h-screen bg-slate-100 text-slate-800">
-      {/* Header */}
       <header className="sticky top-0 z-20 bg-white border-b border-slate-200">
-        <div className="max-w-[1600px] mx-auto px-6 py-3 flex items-center gap-4">
-          <div>
-            <h1 className="text-xl font-bold tracking-tight">Hypothesis Tracker</h1>
-            <p className="text-xs text-slate-400">
-              Standardized project format · all components required
-            </p>
+        <div className="max-w-5xl mx-auto px-6 pt-3.5 pb-3 flex items-center gap-4">
+          <h1 className="text-lg font-bold tracking-tight">Hypothesis Tracker</h1>
+          <div className="flex gap-1 bg-slate-100 rounded-xl p-1 ml-2">
+            {tabBtn("hypotheses", "Hypotheses", hypotheses.length)}
+            {tabBtn("questions", "Key Questions", questions.length)}
           </div>
           <span className="ml-auto text-xs text-slate-400">
-            {saving > 0 ? "Saving…" : "All changes saved"}
+            {saving > 0 ? "Saving…" : "Saved"}
           </span>
           <button
             disabled={!gate.canProceed}
@@ -165,57 +171,53 @@ export default function App() {
             Move forward →
           </button>
         </div>
+        <div className="max-w-5xl mx-auto px-6 pb-3">
+          <GateBar gate={gate} onGoToQuestions={() => setTab("questions")} />
+        </div>
       </header>
 
-      <main className="max-w-[1600px] mx-auto px-6 py-4 space-y-4">
-        <GateBanner gate={gate} />
-
+      <main className="max-w-5xl mx-auto px-6 py-6">
         {error && (
           <div
-            className="rounded-lg bg-rose-50 border border-rose-200 text-rose-700 px-4 py-2 text-sm cursor-pointer"
+            className="mb-4 rounded-lg bg-rose-50 border border-rose-200 text-rose-700 px-4 py-2 text-sm cursor-pointer"
             onClick={() => setError(null)}
           >
             {error} <span className="opacity-60 text-xs">(dismiss)</span>
           </div>
         )}
 
-        <div className="flex gap-4 items-start">
-          <div className="w-[300px] flex-shrink-0">
-            <KeyQuestions
-              questions={questions}
-              meta={meta}
-              addressedIds={gate.addressedIds}
-              onAdd={addQuestion}
-              onUpdate={updateQuestion}
-              onDelete={deleteQuestion}
-            />
-          </div>
-
-          <div className="w-[360px] flex-shrink-0">
-            <HypothesisList
-              hypotheses={hypotheses}
-              selectedId={selectedId}
-              onSelect={setSelectedId}
-              onAdd={addHypothesis}
-            />
-          </div>
-
-          <div className="flex-1 min-w-0">
-            <HypothesisDetail
-              hypothesis={selected}
-              questions={questions}
-              meta={meta}
-              onChange={updateHypothesis}
-              onDelete={deleteHypothesis}
-            />
-          </div>
-        </div>
+        {tab === "hypotheses" ? (
+          <HypothesisList
+            hypotheses={hypotheses}
+            onSelect={setSelectedId}
+            onAdd={addHypothesis}
+          />
+        ) : (
+          <KeyQuestions
+            questions={questions}
+            meta={meta}
+            addressedIds={gate.addressedIds}
+            onAdd={addQuestion}
+            onUpdate={updateQuestion}
+            onDelete={deleteQuestion}
+          />
+        )}
       </main>
 
-      {/* Move-forward confirmation */}
+      {selected && (
+        <HypothesisDrawer
+          hypothesis={selected}
+          questions={questions}
+          meta={meta}
+          onChange={updateHypothesis}
+          onDelete={deleteHypothesis}
+          onClose={() => setSelectedId(null)}
+        />
+      )}
+
       {proceeded && (
         <div
-          className="fixed inset-0 bg-slate-900/40 grid place-items-center z-30 p-4"
+          className="fixed inset-0 bg-slate-900/40 grid place-items-center z-50 p-4 animate-fadein"
           onClick={() => setProceeded(false)}
         >
           <div
