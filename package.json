@@ -1,0 +1,20 @@
+{
+  "name": "hypothesis-generator",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Hypothesis tracker - a spreadsheet-style app for tracking research hypotheses (POC)",
+  "workspaces": [
+    "server",
+    "client"
+  ],
+  "scripts": {
+    "dev": "concurrently -n server,client -c blue,green \"npm:dev:server\" \"npm:dev:client\"",
+    "dev:server": "npm --workspace server run dev",
+    "dev:client": "npm --workspace client run dev",
+    "start": "npm --workspace server run start",
+    "build": "npm --workspace client run build"
+  },
+  "devDependencies": {
+    "concurrently": "^9.1.0"
+  }
+}

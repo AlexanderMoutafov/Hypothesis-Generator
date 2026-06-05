@@ -1,0 +1,56 @@
+[
+  {
+    "id": "h1",
+    "number": 1,
+    "priority": "High",
+    "clientQuestion": "1",
+    "status": "In progress",
+    "section": "Packaging",
+    "category": "Packaging structure",
+    "hypothesis": "Base + modules is most preferred packaging structure, to:\n1) Permit flexibility for specific customer needs\n2) Better align price to value on company products",
+    "observations": "1) Company applies a Sales-led growth model that is more amenable to Base + modules\n2) Structure allows customers to land on modules to meet their distinct needs / use cases and then expand as needs expand\n3) New modules can be created based on additional functionality to meet newly discovered use cases\n4) If a customer downsize occurs, Base + modules is easier to reduce functionality as opposed to simply churning",
+    "sources": {
+      "companyData": false,
+      "marketBenchmarks": false,
+      "internalInterviews": false,
+      "qualInterviews": false
+    },
+    "comments": "Will be important to gauge internal acceptance of Base + Modules vs a GBB"
+  },
+  {
+    "id": "h2",
+    "number": 2,
+    "priority": "High",
+    "clientQuestion": "1",
+    "status": "In progress",
+    "section": "Packaging",
+    "category": "Base + modules use cases",
+    "hypothesis": "Base should be use case-agnostic CI / RI functionality and modules should be use case-based (Coaching, Deals, Forecast, Engage, Analytics), to:\n1) Provide a feature-limited basic package that is a clear upsell to use case-based packages that solve clear challenges for customer\n2) Decrease cannibalization by Base package",
+    "observations": "1) Company has sufficient feature set to provide for ~5 modules to allow customers to select based on their specific needs\n2) Use-case agnostic Base package will enable a customer to gain basic familiarity with company, but will not be sufficient to be a permanent landing spot. Rather, it will create a natural upsell pathway to first-time customers.",
+    "sources": {
+      "companyData": false,
+      "marketBenchmarks": false,
+      "internalInterviews": false,
+      "qualInterviews": false
+    },
+    "comments": ""
+  },
+  {
+    "id": "h3",
+    "number": 3,
+    "priority": "High",
+    "clientQuestion": "5",
+    "status": "In progress",
+    "section": "Price model & metric",
+    "category": "Price metric",
+    "hypothesis": "Company should continue to offer a seats-based, users/mo price metric, to:\n1) Match customer expectations based on competitive offerings",
+    "observations": "1) All key competitors apply users / month pricing\n2) Usage-based pricing difficult since company outputs often downloaded and used elsewhere",
+    "sources": {
+      "companyData": false,
+      "marketBenchmarks": false,
+      "internalInterviews": false,
+      "qualInterviews": false
+    },
+    "comments": "- If high usage has significant associated costs, company could put in place fair use limits / charges on 90+ percentile of usage"
+  }
+]
