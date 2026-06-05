@@ -4,3 +4,6 @@ dist/
 *.log
 .env
 .vite/
+
+# Runtime data store (generated from server/data/seed.json on first run)
+server/data/hypotheses.json
