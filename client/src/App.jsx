@@ -1,34 +1,45 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { api } from "./api.js";
-import HypothesisTable from "./components/HypothesisTable.jsx";
+import { gateStatus } from "./lib/completeness.js";
+import GateBanner from "./components/GateBanner.jsx";
+import KeyQuestions from "./components/KeyQuestions.jsx";
+import HypothesisList from "./components/HypothesisList.jsx";
+import HypothesisDetail from "./components/HypothesisDetail.jsx";
 
 export default function App() {
   const [meta, setMeta] = useState(null);
-  const [rows, setRows] = useState([]);
+  const [questions, setQuestions] = useState([]);
+  const [hypotheses, setHypotheses] = useState([]);
+  const [selectedId, setSelectedId] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
-  const [saving, setSaving] = useState(0); // count of in-flight saves
-  const [query, setQuery] = useState("");
-  const [statusFilter, setStatusFilter] = useState("All");
+  const [saving, setSaving] = useState(0);
+  const [proceeded, setProceeded] = useState(false);
 
-  // Per-row debounce timers so rapid typing collapses into one save.
   const timers = useRef(new Map());
 
   useEffect(() => {
-    Promise.all([api.getMeta(), api.list()])
-      .then(([m, list]) => {
+    Promise.all([api.getMeta(), api.questions.list(), api.hypotheses.list()])
+      .then(([m, q, h]) => {
         setMeta(m);
-        setRows(list);
+        setQuestions(q);
+        setHypotheses(h);
+        if (h.length) setSelectedId(h[0].id);
       })
       .catch((e) => setError(e.message))
       .finally(() => setLoading(false));
   }, []);
 
-  async function persist(id, patch) {
+  const gate = useMemo(
+    () => gateStatus(questions, hypotheses),
+    [questions, hypotheses]
+  );
+
+  // ---- generic optimistic update + debounced persist ----
+  async function persist(resource, id, patch, setRows) {
     setSaving((n) => n + 1);
     try {
-      const saved = await api.update(id, patch);
-      // Reconcile with the server's canonical version.
+      const saved = await resource.update(id, patch);
       setRows((rs) => rs.map((r) => (r.id === id ? saved : r)));
     } catch (e) {
       setError(`Save failed: ${e.message}`);
@@ -37,119 +48,194 @@ export default function App() {
     }
   }
 
-  // Optimistically update local state, then debounce a save to the server.
-  function updateRow(id, patch, { immediate = false } = {}) {
-    setRows((rs) =>
-      rs.map((r) =>
-        r.id === id
-          ? { ...r, ...patch, sources: { ...r.sources, ...(patch.sources || {}) } }
-          : r
-      )
-    );
-    const existing = timers.current.get(id);
-    if (existing) clearTimeout(existing);
-    if (immediate) {
-      persist(id, patch);
-      return;
-    }
-    timers.current.set(
-      id,
-      setTimeout(() => {
-        timers.current.delete(id);
-        persist(id, patch);
-      }, 600)
-    );
+  function makeUpdater(resource, setRows, mergeSources) {
+    return (id, patch, { immediate = false } = {}) => {
+      setRows((rs) =>
+        rs.map((r) =>
+          r.id === id
+            ? mergeSources
+              ? { ...r, ...patch, sources: { ...r.sources, ...(patch.sources || {}) } }
+              : { ...r, ...patch }
+            : r
+        )
+      );
+      const key = `${resource === api.questions ? "q" : "h"}:${id}`;
+      const existing = timers.current.get(key);
+      if (existing) clearTimeout(existing);
+      if (immediate) {
+        persist(resource, id, patch, setRows);
+        return;
+      }
+      timers.current.set(
+        key,
+        setTimeout(() => {
+          timers.current.delete(key);
+          persist(resource, id, patch, setRows);
+        }, 600)
+      );
+    };
   }
 
-  async function addRow() {
+  const updateHypothesis = makeUpdater(api.hypotheses, setHypotheses, true);
+  const updateQuestion = makeUpdater(api.questions, setQuestions, false);
+
+  async function addHypothesis() {
     try {
-      const created = await api.create({ status: "Not started", priority: "Medium" });
-      setRows((rs) => [...rs, created]);
+      const created = await api.hypotheses.create({});
+      setHypotheses((rs) => [...rs, created]);
+      setSelectedId(created.id);
     } catch (e) {
-      setError(`Could not add row: ${e.message}`);
+      setError(`Could not add hypothesis: ${e.message}`);
     }
   }
 
-  async function deleteRow(id) {
+  async function deleteHypothesis(id) {
     if (!confirm("Delete this hypothesis?")) return;
     try {
-      await api.remove(id);
-      setRows((rs) => rs.filter((r) => r.id !== id));
+      await api.hypotheses.remove(id);
+      setHypotheses((rs) => {
+        const next = rs.filter((r) => r.id !== id);
+        if (selectedId === id) setSelectedId(next[0]?.id ?? null);
+        return next;
+      });
     } catch (e) {
       setError(`Could not delete: ${e.message}`);
     }
   }
 
-  const filtered = useMemo(() => {
-    const q = query.trim().toLowerCase();
-    return rows.filter((r) => {
-      if (statusFilter !== "All" && r.status !== statusFilter) return false;
-      if (!q) return true;
-      return [r.hypothesis, r.observations, r.section, r.category, r.comments, r.clientQuestion]
-        .join(" ")
-        .toLowerCase()
-        .includes(q);
-    });
-  }, [rows, query, statusFilter]);
+  async function addQuestion(body) {
+    try {
+      const created = await api.questions.create(body);
+      setQuestions((rs) => [...rs, created]);
+    } catch (e) {
+      setError(`Could not add question: ${e.message}`);
+    }
+  }
 
-  if (loading) return <div className="state">Loading…</div>;
+  async function deleteQuestion(id) {
+    if (!confirm("Delete this key question? It will be unlinked from any hypotheses.")) return;
+    try {
+      await api.questions.remove(id);
+      setQuestions((rs) => rs.filter((r) => r.id !== id));
+      // Reflect the unlink the server performs.
+      setHypotheses((rs) =>
+        rs.map((h) => ({
+          ...h,
+          clientQuestionIds: (h.clientQuestionIds || []).filter((q) => q !== id),
+        }))
+      );
+    } catch (e) {
+      setError(`Could not delete question: ${e.message}`);
+    }
+  }
+
+  const selected = hypotheses.find((h) => h.id === selectedId) || null;
+
+  if (loading)
+    return <div className="p-10 text-center text-slate-400">Loading…</div>;
 
   return (
-    <div className="app">
-      <header className="app-header">
-        <div>
-          <h1>Hypothesis Tracker</h1>
-          <p className="subtitle">Proof of concept · {rows.length} hypotheses</p>
-        </div>
-        <div className="save-indicator">{saving > 0 ? "Saving…" : "All changes saved"}</div>
-      </header>
-
-      {error && (
-        <div className="error-banner" onClick={() => setError(null)}>
-          {error} <span className="dismiss">(dismiss)</span>
-        </div>
-      )}
-
-      <div className="toolbar">
-        <input
-          className="search"
-          placeholder="Search hypotheses…"
-          value={query}
-          onChange={(e) => setQuery(e.target.value)}
-        />
-        <select value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)}>
-          <option value="All">All statuses</option>
-          {meta.statuses.map((s) => (
-            <option key={s} value={s}>
-              {s}
-            </option>
-          ))}
-        </select>
-        <button className="btn-primary" onClick={addRow}>
-          + Add hypothesis
-        </button>
-      </div>
-
-      {rows.length === 0 ? (
-        <div className="empty-state">
-          <h2>No hypotheses yet</h2>
-          <p>Start tracking by adding your first hypothesis.</p>
-          <button className="btn-primary" onClick={addRow}>
-            + Add your first hypothesis
+    <div className="min-h-screen bg-slate-100 text-slate-800">
+      {/* Header */}
+      <header className="sticky top-0 z-20 bg-white border-b border-slate-200">
+        <div className="max-w-[1600px] mx-auto px-6 py-3 flex items-center gap-4">
+          <div>
+            <h1 className="text-xl font-bold tracking-tight">Hypothesis Tracker</h1>
+            <p className="text-xs text-slate-400">
+              Standardized project format · all components required
+            </p>
+          </div>
+          <span className="ml-auto text-xs text-slate-400">
+            {saving > 0 ? "Saving…" : "All changes saved"}
+          </span>
+          <button
+            disabled={!gate.canProceed}
+            onClick={() => setProceeded(true)}
+            className={`text-sm font-semibold px-4 py-2 rounded-lg transition ${
+              gate.canProceed
+                ? "bg-emerald-600 hover:bg-emerald-700 text-white"
+                : "bg-slate-100 text-slate-400 cursor-not-allowed"
+            }`}
+            title={
+              gate.canProceed
+                ? "All key questions addressed"
+                : "Address every key question with a complete hypothesis first"
+            }
+          >
+            Move forward →
           </button>
         </div>
-      ) : (
-        <>
-          <HypothesisTable
-            rows={filtered}
-            meta={meta}
-            onChange={updateRow}
-            onDelete={deleteRow}
-          />
-          {filtered.length === 0 && (
-            <div className="state">No hypotheses match your filters.</div>
-          )}
-        </>
+      </header>
+
+      <main className="max-w-[1600px] mx-auto px-6 py-4 space-y-4">
+        <GateBanner gate={gate} />
+
+        {error && (
+          <div
+            className="rounded-lg bg-rose-50 border border-rose-200 text-rose-700 px-4 py-2 text-sm cursor-pointer"
+            onClick={() => setError(null)}
+          >
+            {error} <span className="opacity-60 text-xs">(dismiss)</span>
+          </div>
+        )}
+
+        <div className="flex gap-4 items-start">
+          <div className="w-[300px] flex-shrink-0">
+            <KeyQuestions
+              questions={questions}
+              meta={meta}
+              addressedIds={gate.addressedIds}
+              onAdd={addQuestion}
+              onUpdate={updateQuestion}
+              onDelete={deleteQuestion}
+            />
+          </div>
+
+          <div className="w-[360px] flex-shrink-0">
+            <HypothesisList
+              hypotheses={hypotheses}
+              selectedId={selectedId}
+              onSelect={setSelectedId}
+              onAdd={addHypothesis}
+            />
+          </div>
+
+          <div className="flex-1 min-w-0">
+            <HypothesisDetail
+              hypothesis={selected}
+              questions={questions}
+              meta={meta}
+              onChange={updateHypothesis}
+              onDelete={deleteHypothesis}
+            />
+          </div>
+        </div>
+      </main>
+
+      {/* Move-forward confirmation */}
+      {proceeded && (
+        <div
+          className="fixed inset-0 bg-slate-900/40 grid place-items-center z-30 p-4"
+          onClick={() => setProceeded(false)}
+        >
+          <div
+            className="bg-white rounded-2xl shadow-xl max-w-md w-full p-8 text-center"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="text-4xl mb-3">✅</div>
+            <h2 className="text-xl font-bold mb-2">Cleared to move forward</h2>
+            <p className="text-slate-500 text-sm mb-6">
+              All {gate.total} key client questions are addressed by complete
+              hypotheses. This project meets the standardized format requirements.
+            </p>
+            <button
+              onClick={() => setProceeded(false)}
+              className="bg-slate-800 hover:bg-slate-900 text-white font-semibold px-5 py-2 rounded-lg"
+            >
+              Done
+            </button>
+          </div>
+        </div>
       )}
     </div>
   );

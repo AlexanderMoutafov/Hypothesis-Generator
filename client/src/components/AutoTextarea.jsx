@@ -1,8 +1,13 @@
 import { useEffect, useRef } from "react";
 
-// A textarea that grows to fit its content — keeps multi-line cells readable
-// while preserving the line breaks from the original spreadsheet.
-export default function AutoTextarea({ value, onChange, className = "" }) {
+// A textarea that grows to fit its content — keeps multi-line text readable
+// while preserving line breaks.
+export default function AutoTextarea({
+  value,
+  onChange,
+  className = "",
+  placeholder = "",
+}) {
   const ref = useRef(null);
 
   function resize() {
@@ -17,9 +22,10 @@ export default function AutoTextarea({ value, onChange, className = "" }) {
   return (
     <textarea
       ref={ref}
-      className={`cell-textarea ${className}`}
+      className={`${className} resize-none overflow-hidden whitespace-pre-wrap leading-relaxed`}
       value={value || ""}
-      rows={1}
+      rows={2}
+      placeholder={placeholder}
       onChange={(e) => {
         onChange(e.target.value);
         resize();
