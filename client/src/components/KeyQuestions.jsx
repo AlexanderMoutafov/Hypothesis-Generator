@@ -1,11 +1,14 @@
 import { useState } from "react";
 
-// Full-width tab view: the project's key client questions + live tracker of
-// which are addressed by a complete hypothesis.
+// Compact left column: the project's key questions, a live addressed tracker,
+// and click-to-filter so you can cross-compare against the hypotheses.
 export default function KeyQuestions({
   questions,
   meta,
   addressedIds,
+  linkCounts,
+  focusedId,
+  onFocus,
   onAdd,
   onUpdate,
   onDelete,
@@ -22,23 +25,29 @@ export default function KeyQuestions({
   }
 
   return (
-    <div className="bg-white rounded-2xl border border-slate-200 overflow-hidden">
-      {/* Add form */}
-      <form onSubmit={submit} className="px-6 py-5 border-b border-slate-100 bg-slate-50/60">
-        <label className="text-xs font-semibold text-slate-500 mb-1.5 block">
-          Add a key client question
-        </label>
-        <div className="flex gap-3">
-          <input
-            value={text}
-            onChange={(e) => setText(e.target.value)}
-            placeholder="e.g. How should new cross-product capabilities be packaged?"
-            className="flex-1 text-sm border border-slate-200 rounded-lg px-3 py-2 focus:outline-none focus:ring-2 focus:ring-blue-400"
-          />
+    <div className="bg-white rounded-2xl border border-slate-200 flex flex-col max-h-[calc(100vh-150px)]">
+      <div className="px-4 py-3 border-b border-slate-100">
+        <h2 className="font-semibold text-sm">
+          Key questions
+          <span className="text-xs font-normal text-slate-400 ml-2">
+            {addressedIds.size}/{questions.length} addressed
+          </span>
+        </h2>
+      </div>
+
+      <form onSubmit={submit} className="px-3 py-3 border-b border-slate-100 bg-slate-50/60">
+        <textarea
+          value={text}
+          onChange={(e) => setText(e.target.value)}
+          placeholder="Add a key client question…"
+          rows={2}
+          className="w-full text-sm border border-slate-200 rounded-lg px-2.5 py-2 resize-none focus:outline-none focus:ring-2 focus:ring-blue-400"
+        />
+        <div className="flex items-center gap-2 mt-2">
           <select
             value={priority}
             onChange={(e) => setPriority(e.target.value)}
-            className="text-sm border border-slate-200 rounded-lg px-3 py-2"
+            className="text-xs border border-slate-200 rounded-lg px-2 py-1.5"
           >
             {meta.priorities.map((p) => (
               <option key={p}>{p}</option>
@@ -46,71 +55,77 @@ export default function KeyQuestions({
           </select>
           <button
             type="submit"
-            className="bg-slate-800 hover:bg-slate-900 text-white text-sm font-semibold px-4 py-2 rounded-lg whitespace-nowrap"
+            className="ml-auto bg-slate-800 hover:bg-slate-900 text-white text-xs font-semibold px-3 py-1.5 rounded-lg"
           >
             + Add
           </button>
         </div>
       </form>
 
-      {questions.length === 0 ? (
-        <p className="px-6 py-12 text-center text-sm text-slate-400">
-          No key questions yet. Add the questions this project must answer above.
-        </p>
-      ) : (
-        <ul className="divide-y divide-slate-100">
-          {questions.map((q) => {
-            const addressed = addressedIds.has(q.id);
-            return (
-              <li key={q.id} className="flex items-start gap-4 px-6 py-4 group">
-                <span
-                  className={`mt-0.5 text-lg flex-shrink-0 ${
-                    addressed ? "text-emerald-500" : "text-slate-300"
-                  }`}
-                  title={addressed ? "Addressed by a complete hypothesis" : "Not yet addressed"}
-                >
-                  {addressed ? "✓" : "○"}
-                </span>
-
-                <div className="flex-1 min-w-0">
-                  <p className="text-[15px] text-slate-800 leading-snug">
-                    <span className="font-semibold text-slate-400 mr-2">Q{q.number}</span>
-                    {q.text}
-                  </p>
-                  <span
-                    className={`inline-block mt-2 text-[11px] font-medium px-2 py-0.5 rounded-full ${
-                      addressed
-                        ? "text-emerald-700 bg-emerald-50"
-                        : "text-amber-700 bg-amber-50"
+      <div className="overflow-y-auto thin-scroll flex-1">
+        {questions.length === 0 ? (
+          <p className="text-xs text-slate-400 px-4 py-8 text-center">
+            No questions yet. Add the ones this project must answer.
+          </p>
+        ) : (
+          <ul className="p-2 space-y-1.5">
+            {questions.map((q) => {
+              const addressed = addressedIds.has(q.id);
+              const focused = focusedId === q.id;
+              const count = linkCounts[q.id] || 0;
+              return (
+                <li key={q.id}>
+                  <div
+                    onClick={() => onFocus(focused ? null : q.id)}
+                    className={`group rounded-xl border px-3 py-2.5 cursor-pointer transition ${
+                      focused
+                        ? "border-blue-400 bg-blue-50 ring-1 ring-blue-300"
+                        : "border-slate-200 hover:border-slate-300 hover:bg-slate-50"
                     }`}
                   >
-                    {addressed ? "Addressed" : "Open"}
-                  </span>
-                </div>
-
-                <div className="flex items-center gap-2 flex-shrink-0">
-                  <select
-                    value={q.priority}
-                    onChange={(e) => onUpdate(q.id, { priority: e.target.value })}
-                    className="text-xs border border-slate-200 rounded-lg px-2 py-1 text-slate-500"
-                  >
-                    {meta.priorities.map((p) => (
-                      <option key={p}>{p}</option>
-                    ))}
-                  </select>
-                  <button
-                    onClick={() => onDelete(q.id)}
-                    className="text-slate-300 hover:text-rose-500 text-sm opacity-0 group-hover:opacity-100 transition px-1"
-                    title="Delete question"
-                  >
-                    ✕
-                  </button>
-                </div>
-              </li>
-            );
-          })}
-        </ul>
-      )}
+                    <div className="flex items-start gap-2">
+                      <span
+                        className={`mt-0.5 text-sm flex-shrink-0 ${
+                          addressed ? "text-emerald-500" : "text-slate-300"
+                        }`}
+                        title={addressed ? "Addressed by a complete hypothesis" : "Not yet addressed"}
+                      >
+                        {addressed ? "✓" : "○"}
+                      </span>
+                      <p className="text-[13px] leading-snug text-slate-700 line-clamp-3">
+                        <span className="font-semibold text-slate-400 mr-1">Q{q.number}</span>
+                        {q.text}
+                      </p>
+                      <button
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          onDelete(q.id);
+                        }}
+                        className="ml-auto text-slate-300 hover:text-rose-500 text-xs opacity-0 group-hover:opacity-100 transition flex-shrink-0"
+                        title="Delete question"
+                      >
+                        ✕
+                      </button>
+                    </div>
+                    <div className="flex items-center gap-2 mt-2 pl-6">
+                      <span
+                        className={`text-[10px] font-medium px-1.5 py-0.5 rounded ${
+                          addressed ? "text-emerald-700 bg-emerald-100" : "text-amber-700 bg-amber-100"
+                        }`}
+                      >
+                        {addressed ? "Addressed" : "Open"}
+                      </span>
+                      <span className="text-[11px] text-slate-400">
+                        {count} {count === 1 ? "hypothesis" : "hypotheses"}
+                      </span>
+                    </div>
+                  </div>
+                </li>
+              );
+            })}
+          </ul>
+        )}
+      </div>
     </div>
   );
 }

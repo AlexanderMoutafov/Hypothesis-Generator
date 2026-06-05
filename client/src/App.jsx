@@ -10,7 +10,7 @@ export default function App() {
   const [meta, setMeta] = useState(null);
   const [questions, setQuestions] = useState([]);
   const [hypotheses, setHypotheses] = useState([]);
-  const [tab, setTab] = useState("hypotheses"); // 'hypotheses' | 'questions'
+  const [focusedQuestionId, setFocusedQuestionId] = useState(null); // click-to-filter
   const [selectedId, setSelectedId] = useState(null); // drawer open when set
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
@@ -31,6 +31,15 @@ export default function App() {
   }, []);
 
   const gate = useMemo(() => gateStatus(questions, hypotheses), [questions, hypotheses]);
+
+  // How many hypotheses link to each question (for the cross-compare counts).
+  const linkCounts = useMemo(() => {
+    const m = {};
+    hypotheses.forEach((h) =>
+      (h.clientQuestionIds || []).forEach((q) => (m[q] = (m[q] || 0) + 1))
+    );
+    return m;
+  }, [hypotheses]);
 
   // Close the drawer with Escape.
   useEffect(() => {
@@ -84,7 +93,6 @@ export default function App() {
     try {
       const created = await api.hypotheses.create({});
       setHypotheses((rs) => [...rs, created]);
-      setTab("hypotheses");
       setSelectedId(created.id);
     } catch (e) {
       setError(`Could not add hypothesis: ${e.message}`);
@@ -115,6 +123,7 @@ export default function App() {
     if (!confirm("Delete this key question? It will be unlinked from any hypotheses.")) return;
     try {
       await api.questions.remove(id);
+      if (focusedQuestionId === id) setFocusedQuestionId(null);
       setQuestions((rs) => rs.filter((r) => r.id !== id));
       setHypotheses((rs) =>
         rs.map((h) => ({
@@ -131,27 +140,18 @@ export default function App() {
 
   if (loading) return <div className="p-10 text-center text-slate-400">Loading…</div>;
 
-  const tabBtn = (key, label, count) => (
-    <button
-      onClick={() => setTab(key)}
-      className={`px-3 py-1.5 rounded-lg text-sm font-medium transition ${
-        tab === key ? "bg-white shadow-sm text-slate-800" : "text-slate-500 hover:text-slate-700"
-      }`}
-    >
-      {label} <span className="text-slate-400 ml-0.5">{count}</span>
-    </button>
-  );
-
   return (
     <div className="min-h-screen bg-slate-100 text-slate-800">
       <header className="sticky top-0 z-20 bg-white border-b border-slate-200">
-        <div className="max-w-5xl mx-auto px-6 pt-3.5 pb-3 flex items-center gap-4">
+        <div className="max-w-7xl mx-auto px-6 pt-3.5 pb-3 flex items-center gap-4">
           <h1 className="text-lg font-bold tracking-tight">Hypothesis Tracker</h1>
-          <div className="flex gap-1 bg-slate-100 rounded-xl p-1 ml-2">
-            {tabBtn("hypotheses", "Hypotheses", hypotheses.length)}
-            {tabBtn("questions", "Key Questions", questions.length)}
+          <p className="text-xs text-slate-400 hidden sm:block">
+            Standardized project format
+          </p>
+          <div className="ml-auto">
+            <GateBar gate={gate} />
           </div>
-          <span className="ml-auto text-xs text-slate-400">
+          <span className="text-xs text-slate-400 hidden md:block">
             {saving > 0 ? "Saving…" : "Saved"}
           </span>
           <button
@@ -171,12 +171,9 @@ export default function App() {
             Move forward →
           </button>
         </div>
-        <div className="max-w-5xl mx-auto px-6 pb-3">
-          <GateBar gate={gate} onGoToQuestions={() => setTab("questions")} />
-        </div>
       </header>
 
-      <main className="max-w-5xl mx-auto px-6 py-6">
+      <main className="max-w-7xl mx-auto px-6 py-6">
         {error && (
           <div
             className="mb-4 rounded-lg bg-rose-50 border border-rose-200 text-rose-700 px-4 py-2 text-sm cursor-pointer"
@@ -186,22 +183,31 @@ export default function App() {
           </div>
         )}
 
-        {tab === "hypotheses" ? (
-          <HypothesisList
-            hypotheses={hypotheses}
-            onSelect={setSelectedId}
-            onAdd={addHypothesis}
-          />
-        ) : (
-          <KeyQuestions
-            questions={questions}
-            meta={meta}
-            addressedIds={gate.addressedIds}
-            onAdd={addQuestion}
-            onUpdate={updateQuestion}
-            onDelete={deleteQuestion}
-          />
-        )}
+        <div className="flex gap-5 items-start">
+          <div className="w-[320px] flex-shrink-0">
+            <KeyQuestions
+              questions={questions}
+              meta={meta}
+              addressedIds={gate.addressedIds}
+              linkCounts={linkCounts}
+              focusedId={focusedQuestionId}
+              onFocus={setFocusedQuestionId}
+              onAdd={addQuestion}
+              onUpdate={updateQuestion}
+              onDelete={deleteQuestion}
+            />
+          </div>
+          <div className="flex-1 min-w-0">
+            <HypothesisList
+              hypotheses={hypotheses}
+              questions={questions}
+              focusedQuestionId={focusedQuestionId}
+              onClearFocus={() => setFocusedQuestionId(null)}
+              onSelect={setSelectedId}
+              onAdd={addHypothesis}
+            />
+          </div>
+        </div>
       </main>
 
       {selected && (
