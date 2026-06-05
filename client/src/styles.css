@@ -91,6 +91,25 @@ body {
   color: var(--muted);
 }
 
+.empty-state {
+  padding: 60px 24px;
+  text-align: center;
+  background: #fff;
+  border: 1px dashed var(--border-strong);
+  border-radius: 8px;
+}
+.empty-state h2 {
+  margin: 0 0 6px;
+  font-size: 18px;
+}
+.empty-state p {
+  margin: 0 0 18px;
+  color: var(--muted);
+}
+.empty-state .btn-primary {
+  margin: 0;
+}
+
 .error-banner {
   background: #fdecec;
   border: 1px solid #f5b5b5;

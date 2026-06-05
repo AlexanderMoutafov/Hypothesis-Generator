@@ -130,15 +130,26 @@ export default function App() {
         </button>
       </div>
 
-      <HypothesisTable
-        rows={filtered}
-        meta={meta}
-        onChange={updateRow}
-        onDelete={deleteRow}
-      />
-
-      {filtered.length === 0 && (
-        <div className="state">No hypotheses match your filters.</div>
+      {rows.length === 0 ? (
+        <div className="empty-state">
+          <h2>No hypotheses yet</h2>
+          <p>Start tracking by adding your first hypothesis.</p>
+          <button className="btn-primary" onClick={addRow}>
+            + Add your first hypothesis
+          </button>
+        </div>
+      ) : (
+        <>
+          <HypothesisTable
+            rows={filtered}
+            meta={meta}
+            onChange={updateRow}
+            onDelete={deleteRow}
+          />
+          {filtered.length === 0 && (
+            <div className="state">No hypotheses match your filters.</div>
+          )}
+        </>
       )}
     </div>
   );
