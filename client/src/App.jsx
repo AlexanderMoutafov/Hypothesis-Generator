@@ -5,6 +5,7 @@ import GateBar from "./components/GateBar.jsx";
 import KeyQuestions from "./components/KeyQuestions.jsx";
 import HypothesisList from "./components/HypothesisList.jsx";
 import HypothesisDrawer from "./components/HypothesisDrawer.jsx";
+import UploadTemplateModal from "./components/UploadTemplateModal.jsx";
 
 export default function App() {
   const [meta, setMeta] = useState(null);
@@ -16,6 +17,7 @@ export default function App() {
   const [error, setError] = useState(null);
   const [saving, setSaving] = useState(0);
   const [proceeded, setProceeded] = useState(false);
+  const [showUpload, setShowUpload] = useState(false);
 
   const timers = useRef(new Map());
 
@@ -155,6 +157,18 @@ export default function App() {
             {saving > 0 ? "Saving…" : "Saved"}
           </span>
           <button
+            onClick={() => setShowUpload(true)}
+            className="text-sm font-semibold px-4 py-2 rounded-lg border border-slate-300 text-slate-700 hover:bg-slate-50 inline-flex items-center gap-1.5"
+            title="Auto-generate questions & hypotheses from a slide"
+          >
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+              <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+              <polyline points="17 8 12 3 7 8" />
+              <line x1="12" y1="3" x2="12" y2="15" />
+            </svg>
+            Upload template
+          </button>
+          <button
             disabled={!gate.canProceed}
             onClick={() => setProceeded(true)}
             className={`text-sm font-semibold px-4 py-2 rounded-lg transition ${
@@ -220,6 +234,8 @@ export default function App() {
           onClose={() => setSelectedId(null)}
         />
       )}
+
+      {showUpload && <UploadTemplateModal onClose={() => setShowUpload(false)} />}
 
       {proceeded && (
         <div
